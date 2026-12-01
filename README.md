@@ -22,6 +22,8 @@ bash setup.sh
 6. Instala timers `systemd --user`.
 7. `loginctl enable-linger`.
 
+Las plantillas de systemd van en `systemd/` (ignorado por `.gitignore`). Si no existe en un clon nuevo, `install-systemd.sh` genera unidades equivalentes por defecto.
+
 ### Google Drive una sola vez
 
 `setup.sh` no puede completar OAuth de Google por ti. Ejecuta:
@@ -116,12 +118,12 @@ KEEP_RESTORE_TEST=0 bash restore-test.sh local latest
 
 Qué hace:
 
-1. `restic check`.
-2. `restic check --read-data-subset=10%`.
-3. `restic snapshots`.
-4. `restic restore latest --target /home/santiago/Documentos/Backups/restore-tests/...`.
-5. Verifica archivos restaurados, `~/.bashrc`, `~/.config/nvim/init.lua`, `lazy-lock.json`, `~/.tmux.conf`, `~/Documentos`, `~/docker`, `apt-manual.txt`, `flatpak-apps.txt`.
-6. Compara `~/.config/nvim` con restaurado si es estable.
+1. `restic check --read-data-subset=10%` (incluye el chequeo estructural; `READ_DATA_SUBSET=0` revisa solo la estructura).
+2. `restic snapshots`.
+3. `restic restore latest --verify --target /home/santiago/Documentos/Backups/restore-tests/...` (`--verify` relee los archivos restaurados; requiere restic ≥ 0.14).
+4. Verifica (en `full` y `quick`) `~/.bashrc`, `~/.config/nvim/init.lua`, `lazy-lock.json`, `~/.tmux.conf`, `~/Documentos`, `~/docker`, `apt-manual.txt`, `flatpak-apps.txt`.
+5. Compara `~/.config/nvim` con lo restaurado y avisa si difiere.
+6. Conserva solo las últimas 2 pruebas por modo (`KEEP_LAST_TESTS`).
 7. **No toca `$HOME` ni `/etc`.**
 
 Timers:
@@ -159,7 +161,7 @@ nvim --headless "+Lazy! restore" +qa
 nvim --headless "+TSUpdateSync" +qa
 ```
 
-Reinstalar paquetes: ver listas en `programas/`, `apt-manual.txt`, `dpkg-selections.txt`, `flatpak-apps.txt`, `flatpak-remotes.txt`, `nvm.txt`, `npm-global.json`, `pnpm-global.json`, `pipx.json`, `cargo-install.txt`, `rustup-toolchains.txt`, `nvim-version.txt`, `lazy-lock.json.copy`.
+Reinstalar paquetes: ver listas en `programas/`, `apt-manual.txt`, `dpkg-selections.txt` (se restaura con `sudo dpkg --set-selections < dpkg-selections.txt`), `flatpak-apps.txt`, `flatpak-remotes.txt`, `nvm.txt`, `npm-global.json`, `pnpm-global.json`, `pipx.json`, `cargo-install.txt`, `rustup-toolchains.txt`, `nvim-version.txt`, `lazy-lock.json.copy`.
 
 ## Backup system root opcional
 

@@ -16,7 +16,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="${HOME:-/home/santiago}"
 
-BACKUP_ROOT="${BACKUP_ROOT:-/home/santiago/Documentos/Backups}"
+BACKUP_ROOT="${BACKUP_ROOT:-${HOME_DIR}/Documentos/Backups}"
 LOCAL_REPO="${LOCAL_REPO:-${BACKUP_ROOT}/restic}"
 LOCAL_SYSTEM_REPO="${LOCAL_SYSTEM_REPO:-${BACKUP_ROOT}/restic-system}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
@@ -56,15 +56,22 @@ command -v flock >/dev/null 2>&1 || { log "ERROR: flock no está disponible." >&
 # Destino local en ~/Documentos/Backups. No usa /mnt/backup.
 # NOTA: está en el mismo disco que los datos; cloud sigue siendo importante.
 mkdir -p "$BACKUP_ROOT" "$LOCAL_REPO" "$BACKUP_ROOT/staging" "$BACKUP_ROOT/restore-tests"
-mkdir -p /tmp/restic-staging-"${USER:-santiago}" /tmp/restic-staging-system
 
 # Password Restic. Nunca se imprime.
 mkdir -p "$(dirname "$RESTIC_PASSWORD_FILE")" "$(dirname "$RCLONE_CONFIG")"
 if [[ ! -f "$RESTIC_PASSWORD_FILE" ]]; then
-    umask 077
-    openssl rand -base64 48 > "$RESTIC_PASSWORD_FILE"
+    # Subshell: el umask restrictivo no debe afectar al resto del script.
+    (
+        umask 077
+        if command -v openssl >/dev/null 2>&1; then
+            openssl rand -base64 48 > "$RESTIC_PASSWORD_FILE"
+        else
+            head -c 48 /dev/urandom | base64 -w0 > "$RESTIC_PASSWORD_FILE"
+        fi
+    )
     log "Creada clave Restic en $RESTIC_PASSWORD_FILE (no se muestra)."
 fi
+[[ -s "$RESTIC_PASSWORD_FILE" ]] || { log "ERROR: la clave Restic está vacía: $RESTIC_PASSWORD_FILE" >&2; exit 1; }
 chmod 600 "$RESTIC_PASSWORD_FILE"
 chmod 700 "$(dirname "$RESTIC_PASSWORD_FILE")" 2>/dev/null || true
 
@@ -107,11 +114,7 @@ if [[ "$INSTALL_SYSTEM" == "1" ]]; then
         exit 1
     fi
     log "Instalando backup systemd root. Requiere sudo."
-    need_sudo mkdir -p /etc/systemd/system
-    need_sudo cp "$SCRIPT_DIR/systemd/root/restic-system-backup.service" /etc/systemd/system/
-    need_sudo cp "$SCRIPT_DIR/systemd/root/restic-system-backup.timer" /etc/systemd/system/
-    need_sudo systemctl daemon-reload
-    need_sudo systemctl enable --now restic-system-backup.timer
+    "$SCRIPT_DIR/install-systemd.sh" --system
 fi
 
 log "Setup listo."

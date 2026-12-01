@@ -20,7 +20,7 @@ HOME_USER="${SUDO_USER:-santiago}"
 HOME_DIR="$(getent passwd "$HOME_USER" | cut -d: -f6)"
 HOME_DIR="${HOME_DIR:-/home/santiago}"
 
-BACKUP_ROOT="${BACKUP_ROOT:-/home/santiago/Documentos/Backups}"
+BACKUP_ROOT="${BACKUP_ROOT:-${HOME_DIR}/Documentos/Backups}"
 LOCAL_REPO="${LOCAL_REPO:-${BACKUP_ROOT}/restic-system}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 RCLONE_REMOTE_PATH="${RCLONE_REMOTE_PATH:-Personal/HP G7 PC Mint/Copias de seguridad/restic-system}"
@@ -45,11 +45,19 @@ log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
 command -v restic >/dev/null 2>&1 || die "restic no está instalado."
+command -v flock >/dev/null 2>&1 || die "flock no está disponible."
 [[ -f "$RESTIC_PASSWORD_FILE" ]] || die "No existe RESTIC_PASSWORD_FILE."
 [[ -f "$EXCLUDES_FILE" ]] || die "No existe $EXCLUDES_FILE."
 
-mkdir -p "$LOCAL_REPO" "$STAGING_DIR" "$RESTIC_CACHE_DIR"
 umask 077
+mkdir -p "$LOCAL_REPO" "$STAGING_DIR" "$RESTIC_CACHE_DIR"
+
+# Evitar dos backups de sistema simultáneos.
+exec 9>"${LOCK_FILE:-/run/restic-system-backup.lock}"
+if ! flock -n 9; then
+    log "Ya hay un backup de sistema en curso; saliendo."
+    exit 0
+fi
 
 # Listas de sistema/paquetes para reconstrucción.
 mkdir -p "$STAGING_DIR/programas"
@@ -78,14 +86,19 @@ SOURCES=(
     "$STAGING_DIR/programas"
 )
 
-# Incluir lista APT fuentes si el staging lo requiere. /etc ya cubre /etc/apt.
+# Omitir inexistentes y fuentes ya contenidas en otra (/etc ya cubre /etc/NetworkManager, /etc/apt, etc.).
 FILTERED_SOURCES=()
 for p in "${SOURCES[@]}"; do
-    if [[ -e "$p" ]]; then
-        FILTERED_SOURCES+=("$p")
-    else
+    if [[ ! -e "$p" ]]; then
         log "Omitiendo inexistente: $p"
+        continue
     fi
+    nested=0
+    for q in "${SOURCES[@]}"; do
+        [[ "$p" == "$q" ]] && continue
+        if [[ "$p" == "$q"/* && -e "$q" ]]; then nested=1; break; fi
+    done
+    [[ "$nested" -eq 0 ]] && FILTERED_SOURCES+=("$p")
 done
 
 ensure_repo() {
@@ -97,13 +110,19 @@ ensure_repo() {
 }
 
 restic_backup_to() {
-    local repo="$1"
+    local repo="$1" rc=0
     restic -r "$repo" backup \
         --exclude-file="$EXCLUDES_FILE" \
         --tag "system" \
         --tag "root" \
         --host "$(hostname)" \
-        -- "${FILTERED_SOURCES[@]}"
+        -- "${FILTERED_SOURCES[@]}" || rc=$?
+    # Código 3 = snapshot creado pero con archivos ilegibles/cambiantes (normal en /var/lib/docker).
+    if [[ "$rc" -eq 3 ]]; then
+        log "AVISO: restic terminó con código 3; el snapshot se creó."
+        return 0
+    fi
+    return "$rc"
 }
 
 apply_retention_to() {
@@ -112,24 +131,36 @@ apply_retention_to() {
         --keep-last "$RETENTION_LAST" \
         --keep-weekly "$RETENTION_WEEKLY" \
         --keep-monthly "$RETENTION_MONTHLY" \
-        --prune
-    restic -r "$repo" check
+        --prune || return 1
+    restic -r "$repo" check || return 1
+}
+
+FAILED=()
+
+backup_target() {
+    local repo="$1"
+    ensure_repo "$repo" || return 1
+    restic_backup_to "$repo" || return 1
+    apply_retention_to "$repo" || return 1
 }
 
 if [[ "$SKIP_LOCAL" != "1" ]]; then
-    ensure_repo "$LOCAL_REPO"
-    restic_backup_to "$LOCAL_REPO"
-    apply_retention_to "$LOCAL_REPO"
+    log "=== Backup system local: $LOCAL_REPO ==="
+    ( backup_target "$LOCAL_REPO" ) || FAILED+=("local")
 fi
 
 if [[ "$SKIP_CLOUD" != "1" ]]; then
     if command -v rclone >/dev/null 2>&1 && rclone listremotes 2>/dev/null | grep -qx "${RCLONE_REMOTE}:"; then
-        ensure_repo "$CLOUD_REPO"
-        restic_backup_to "$CLOUD_REPO"
-        apply_retention_to "$CLOUD_REPO"
+        log "=== Backup system cloud: $CLOUD_REPO ==="
+        ( backup_target "$CLOUD_REPO" ) || FAILED+=("cloud")
     else
-        die "No existe remote rclone '${RCLONE_REMOTE}'."
+        log "ERROR: no existe remote rclone '${RCLONE_REMOTE}' (o rclone no está instalado)." >&2
+        FAILED+=("cloud")
     fi
+fi
+
+if [[ "${#FAILED[@]}" -gt 0 ]]; then
+    die "Backup system con errores en: ${FAILED[*]}"
 fi
 
 log "Backup system terminado."

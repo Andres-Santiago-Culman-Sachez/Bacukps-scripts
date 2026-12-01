@@ -14,9 +14,10 @@ set -Eeuo pipefail
 OUT="${1:?Uso: backup-docker.sh DIRECTORIO_SALIDA}"
 BACKUP_DOCKER_IMAGES="${BACKUP_DOCKER_IMAGES:-1}"
 
+umask 077
 mkdir -p "$OUT"
 chmod 700 "$OUT" 2>/dev/null || true
-umask 077
+HOME_DIR="${HOME:-/home/santiago}"
 
 log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
@@ -83,7 +84,7 @@ fi
 
 # Compose files dentro de rutas respaldadas. No modifica nada.
 {
-    find "$HOME/docker" /home/santiago/Documentos -type f \
+    find "$HOME_DIR/docker" "$HOME_DIR/Documentos" -type f \
         \( -name 'compose.yml' -o -name 'compose.yaml' -o -name 'docker-compose.yml' -o -name 'docker-compose.yaml' \) \
         -print 2>/dev/null || true
 } | sort -u > "$OUT/compose-files.txt" 2>/dev/null || true
@@ -92,13 +93,18 @@ if [[ "$BACKUP_DOCKER_IMAGES" == "1" ]]; then
     IMAGES=()
     while IFS= read -r image; do
         case "$image" in
-            ''|'<none>'*|'<none>:<none>'*) continue ;;
+            ''|'<none>'*|*':<none>') continue ;;
         esac
         IMAGES+=("$image")
     done < <(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | sort -u)
 
     if [[ "${#IMAGES[@]}" -gt 0 ]]; then
-        docker save -o "$OUT/images.tar" "${IMAGES[@]}" 2>/dev/null || log "AVISO: no se pudo crear images.tar"
+        if ! docker save -o "$OUT/images.tar" "${IMAGES[@]}" 2>"$OUT/docker-save-error.txt"; then
+            log "AVISO: no se pudo crear images.tar (ver docker-save-error.txt)"
+            rm -f "$OUT/images.tar"   # no respaldar un tar parcial/corrupto
+        else
+            rm -f "$OUT/docker-save-error.txt"
+        fi
     else
         log "No hay imágenes Docker para docker save."
     fi

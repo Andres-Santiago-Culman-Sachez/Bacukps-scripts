@@ -150,6 +150,7 @@ if [[ "$RESTORE_TEST_MODE" == "quick" ]]; then
         --include "$HOME_DIR/Plantillas"
         --include "$HOME_DIR/pt"
         --include "$HOME_DIR/R"
+        --include "/tmp/restic-staging-*"   # listados de programas y docker generados por backup.sh
     )
 else
     log "3) Restauración completa del snapshot a directorio temporal"

@@ -39,7 +39,7 @@ case "$PERIOD" in
     *) printf 'ERROR: PERIOD debe ser day, week o month.\n' >&2; exit 2 ;;
 esac
 
-BACKUP_ROOT="${BACKUP_ROOT:-/home/santiago/Documentos/Backups}"
+BACKUP_ROOT="${BACKUP_ROOT:-${HOME_DIR}/Documentos/Backups}"
 LOCAL_REPO="${LOCAL_REPO:-${BACKUP_ROOT}/restic}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 RCLONE_REMOTE_PATH="${RCLONE_REMOTE_PATH:-Personal/HP G7 PC Mint/Copias de seguridad/restic}"
@@ -74,33 +74,44 @@ if [[ ! -f "$RESTIC_PASSWORD_FILE" ]]; then
     exit 1
 fi
 
+TMP_DIR="$(mktemp -d /tmp/restic-summary.XXXXXX)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Escribe el JSON de snapshots en $2. Si el repo no se puede leer, avisa (no lo confunde con "sin snapshots").
 restic_json() {
-    local repo="$1"
+    local repo="$1" out="$2" err="$TMP_DIR/err.txt"
     # `--no-lock` evita bloqueos de lectura; no modifica nada.
-    restic -r "$repo" snapshots --json --no-lock 2>/dev/null || printf '[]'
+    if restic -r "$repo" snapshots --json --no-lock >"$out" 2>"$err"; then
+        return 0
+    fi
+    printf '[]' > "$out"
+    printf 'AVISO: no se pudo leer el repositorio %s\n' "$repo" >&2
+    head -3 "$err" | sed 's/^/       /' >&2
+    return 0
 }
 
 print_summary_header() {
-    cat <<EOF
-PERIOD=$PERIOD LOOKBACK=$1
-RETENTION keep-last=$RETENTION_LAST keep-weekly=$RETENTION_WEEKLY keep-monthly=$RETENTION_MONTHLY prune=yes
-NOTA: Restic no marca snapshots como daily/weekly/monthly; TYPE/KEEP son inferidos. Persistencia real se aplica con `restic forget --keep-last ... --keep-weekly ... --keep-monthly ... --prune`.
-EOF
+    # printf (no heredoc sin comillas): los backticks de una heredoc se ejecutarían como comandos.
+    printf 'PERIOD=%s LOOKBACK=%s\n' "$PERIOD" "$1"
+    printf 'RETENTION keep-last=%s keep-weekly=%s keep-monthly=%s prune=yes\n' \
+        "$RETENTION_LAST" "$RETENTION_WEEKLY" "$RETENTION_MONTHLY"
+    printf '%s\n' 'NOTA: Restic no marca snapshots como daily/weekly/monthly; TYPE/KEEP son inferidos. La retención real se aplica con: restic forget --keep-last N --keep-weekly N --keep-monthly N --prune'
 }
 
 render_table() {
     local repo_label="$1"
     local repo="$2"
-    local json="$3"
-    python3 - "$repo_label" "$repo" "$PERIOD" "$json" <<'PY'
+    local json_file="$3"
+    python3 - "$repo_label" "$repo" "$PERIOD" "$json_file" <<'PY'
 import json
 import sys
 from datetime import datetime, timezone, timedelta
 
-label, repo, period, raw = sys.argv[1:5]
+label, repo, period, json_file = sys.argv[1:5]
 
 try:
-    snaps = json.loads(raw)
+    with open(json_file, encoding="utf-8") as fh:
+        snaps = json.load(fh)
 except Exception:
     snaps = []
 
@@ -177,7 +188,7 @@ def infer_type(s):
     if dt.day == 1:
         kinds.append("monthly")
     for k in ("daily", "weekly", "monthly"):
-        if k in tags_l or k in tags_l or k.replace("ly", "") in tags_l:
+        if k in tags_l or k.replace("ly", "") in tags_l:
             if k not in kinds:
                 kinds.append(k)
     return "+".join(kinds)
@@ -266,8 +277,8 @@ printf '== Restic backups summary ==\n'
 print_summary_header "$(case "$PERIOD" in day) echo 1d;; week) echo 7d;; month) echo 30d;; esac)"
 
 if [[ "$SKIP_LOCAL" != "1" ]]; then
-    LOCAL_JSON="$(restic_json "$LOCAL_REPO")"
-    render_table "LOCAL" "$LOCAL_REPO" "$LOCAL_JSON"
+    restic_json "$LOCAL_REPO" "$TMP_DIR/local.json"
+    render_table "LOCAL" "$LOCAL_REPO" "$TMP_DIR/local.json"
 else
     printf '\nREPO LOCAL: omitido SKIP_LOCAL=1\n'
 fi
@@ -278,8 +289,8 @@ if [[ "$SKIP_CLOUD" != "1" ]]; then
     elif [[ ! -f "$RCLONE_CONFIG" ]]; then
         printf '\nREPO CLOUD: no disponible (falta %s)\n' "$RCLONE_CONFIG"
     else
-        CLOUD_JSON="$(restic_json "$CLOUD_REPO")"
-        render_table "CLOUD" "$CLOUD_REPO" "$CLOUD_JSON"
+        restic_json "$CLOUD_REPO" "$TMP_DIR/cloud.json"
+        render_table "CLOUD" "$CLOUD_REPO" "$TMP_DIR/cloud.json"
     fi
 else
     printf '\nREPO CLOUD: omitido SKIP_CLOUD=1\n'

@@ -25,7 +25,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_DIR="${HOME:-/home/santiago}"
 STAMP="$(date +%Y-%m-%d-%H%M%S)"
 
-BACKUP_ROOT="${BACKUP_ROOT:-/home/santiago/Documentos/Backups}"
+BACKUP_ROOT="${BACKUP_ROOT:-${HOME_DIR}/Documentos/Backups}"
 LOCAL_REPO="${LOCAL_REPO:-${BACKUP_ROOT}/restic}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 RCLONE_REMOTE_PATH="${RCLONE_REMOTE_PATH:-Personal/HP G7 PC Mint/Copias de seguridad/restic}"
@@ -73,7 +73,7 @@ ensure_repo() {
         return 0
     fi
     log "Inicializando repositorio Restic: $repo"
-    restic_repo "$repo" init
+    restic_repo "$repo" init || return 1
 }
 
 ensure_rclone_remote() {
@@ -101,6 +101,9 @@ read_sources() {
 
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"
+        # Quitar espacios al inicio/final (las rutas internas con espacios se conservan).
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
         case "$line" in
             ''|'#'*) continue ;;
         esac
@@ -111,13 +114,18 @@ read_sources() {
 }
 
 need_cmd restic
+need_cmd flock
 [[ -f "$RESTIC_PASSWORD_FILE" ]] || die "No existe RESTIC_PASSWORD_FILE: $RESTIC_PASSWORD_FILE"
 [[ -f "$SOURCES_FILE" ]] || die "No existe sources file: $SOURCES_FILE"
 [[ -f "$EXCLUDES_FILE" ]] || die "No existe excludes file: $EXCLUDES_FILE"
 
-mkdir -p "$RESTIC_CACHE_DIR" "$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR"
-chmod 700 "$RESTIC_CACHE_DIR" "$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR" 2>/dev/null || true
+if [[ "$SKIP_LOCAL" == "1" && "$SKIP_CLOUD" == "1" ]]; then
+    die "SKIP_LOCAL=1 y SKIP_CLOUD=1: no hay ningún destino."
+fi
+
 umask 077
+mkdir -p "$RESTIC_CACHE_DIR"
+chmod 700 "$RESTIC_CACHE_DIR" 2>/dev/null || true
 
 # Evitar dos backups simultáneos.
 exec 9>"$LOCK_FILE"
@@ -125,6 +133,11 @@ if ! flock -n 9; then
     log "Ya hay un backup en curso; saliendo."
     exit 0
 fi
+
+# Staging limpio en cada ejecución: evita respaldar listas/imágenes obsoletas de una corrida anterior.
+rm -rf -- "$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR"
+mkdir -p "$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR"
+chmod 700 "$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR" 2>/dev/null || true
 
 read_sources
 
@@ -158,24 +171,51 @@ if [[ "$BACKUP_SYSTEM_ROOT" == "1" ]]; then
     add_source "/root"
 fi
 
-# Generar listado de programas instalados.
-"$SCRIPT_DIR/backup-programas.sh" "$PROGRAM_LISTS_DIR"
+# Generar listado de programas instalados. Un fallo aquí no debe impedir el backup de datos.
+"$SCRIPT_DIR/backup-programas.sh" "$PROGRAM_LISTS_DIR" \
+    || log "AVISO: backup-programas.sh falló; el backup continúa sin listas completas."
 
 # Generar información Docker + imágenes tar si procede.
-"$SCRIPT_DIR/backup-docker.sh" "$DOCKER_BACKUP_DIR"
+"$SCRIPT_DIR/backup-docker.sh" "$DOCKER_BACKUP_DIR" \
+    || log "AVISO: backup-docker.sh falló; el backup continúa sin datos Docker completos."
 
 SOURCES+=("$PROGRAM_LISTS_DIR" "$DOCKER_BACKUP_DIR")
+
+# Quitar fuentes duplicadas o contenidas en otra fuente (p.ej. ~/.config/nvim dentro de ~/.config).
+dedupe_sources() {
+    local -a sorted=() out=()
+    local p q nested
+    while IFS= read -r p; do
+        [[ -n "$p" ]] && sorted+=("${p%/}")
+    done < <(printf '%s\n' "${SOURCES[@]}" | sort -u)
+    for p in "${sorted[@]}"; do
+        nested=0
+        for q in "${sorted[@]}"; do
+            [[ "$p" == "$q" ]] && continue
+            if [[ "$p" == "$q"/* ]]; then nested=1; break; fi
+        done
+        [[ "$nested" -eq 0 ]] && out+=("$p")
+    done
+    SOURCES=("${out[@]}")
+}
+dedupe_sources
 
 log "Fuentes a respaldar: ${#SOURCES[@]}"
 
 restic_backup_to() {
-    local repo="$1"
+    local repo="$1" rc=0
     restic_repo "$repo" backup \
         --exclude-file="$EXCLUDES_FILE" \
         --tag "santiago" \
         --tag "automatico" \
         --host "$(hostname)" \
-        -- "${SOURCES[@]}"
+        -- "${SOURCES[@]}" || rc=$?
+    # Código 3 = snapshot creado pero algunos archivos no se pudieron leer (cambiaron/permisos).
+    if [[ "$rc" -eq 3 ]]; then
+        log "AVISO: restic terminó con código 3 (algunos archivos no se leyeron); el snapshot se creó."
+        return 0
+    fi
+    return "$rc"
 }
 
 apply_retention_to() {
@@ -184,28 +224,44 @@ apply_retention_to() {
         --keep-last "$RETENTION_LAST" \
         --keep-weekly "$RETENTION_WEEKLY" \
         --keep-monthly "$RETENTION_MONTHLY" \
-        --prune
-    restic_repo "$repo" check
+        --prune || return 1
+    restic_repo "$repo" check || return 1
 }
 
-if [[ "$SKIP_LOCAL" != "1" ]]; then
+FAILED=()
+
+backup_local() {
     log "=== Backup local: $LOCAL_REPO ==="
-    mkdir -p "$LOCAL_REPO" "$STAGING_DIR"
-    ensure_repo "$LOCAL_REPO"
-    restic_backup_to "$LOCAL_REPO"
-    apply_retention_to "$LOCAL_REPO"
+    # `set -e` no actúa dentro de funciones llamadas en una lista `||`: encadenar con return explícito.
+    mkdir -p "$LOCAL_REPO" "$STAGING_DIR" || return 1
+    ensure_repo "$LOCAL_REPO" || return 1
+    restic_backup_to "$LOCAL_REPO" || return 1
+    apply_retention_to "$LOCAL_REPO" || return 1
+}
+
+backup_cloud() {
+    log "=== Backup cloud: $CLOUD_REPO ==="
+    ensure_rclone_remote || return 1
+    ensure_repo "$CLOUD_REPO" || return 1
+    restic_backup_to "$CLOUD_REPO" || return 1
+    apply_retention_to "$CLOUD_REPO" || return 1
+}
+
+# Cada destino es independiente: si falla uno, el otro se intenta igualmente.
+if [[ "$SKIP_LOCAL" != "1" ]]; then
+    ( backup_local ) || FAILED+=("local")
 else
     log "SKIP_LOCAL=1: omitiendo repositorio local."
 fi
 
 if [[ "$SKIP_CLOUD" != "1" ]]; then
-    log "=== Backup cloud: $CLOUD_REPO ==="
-    ensure_rclone_remote
-    ensure_repo "$CLOUD_REPO"
-    restic_backup_to "$CLOUD_REPO"
-    apply_retention_to "$CLOUD_REPO"
+    ( backup_cloud ) || FAILED+=("cloud")
 else
     log "SKIP_CLOUD=1: omitiendo repositorio cloud."
+fi
+
+if [[ "${#FAILED[@]}" -gt 0 ]]; then
+    die "Backup con errores en: ${FAILED[*]}. ID ejecución: $STAMP"
 fi
 
 log "Backup terminado correctamente. ID ejecución: $STAMP"

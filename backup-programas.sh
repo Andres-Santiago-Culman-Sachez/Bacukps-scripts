@@ -8,9 +8,9 @@ set -Eeuo pipefail
 OUT="${1:?Uso: backup-programas.sh DIRECTORIO_SALIDA}"
 HOME_DIR="${HOME:-/home/santiago}"
 
+umask 077
 mkdir -p "$OUT"
 chmod 700 "$OUT" 2>/dev/null || true
-umask 077
 
 log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
@@ -43,12 +43,16 @@ if command -v apt-mark >/dev/null 2>&1; then
     apt-mark showauto > "$OUT/apt-auto.txt" 2>/dev/null || true
     apt-mark showhold > "$OUT/apt-hold.txt" 2>/dev/null || true
 fi
-write_if_cmd dpkg dpkg-get-selections.txt --get-selections
+write_if_cmd dpkg dpkg-selections.txt --get-selections
 if command -v dpkg-query >/dev/null 2>&1; then
     dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$OUT/dpkg-packages.tsv" 2>/dev/null || true
     dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' > "$OUT/dpkg-packages-full.tsv" 2>/dev/null || true
 fi
-write_if_cmd nala nala-list.txt list 2>/dev/null || true
+
+# Cron del usuario
+if command -v crontab >/dev/null 2>&1; then
+    crontab -l > "$OUT/crontab.txt" 2>/dev/null || true
+fi
 
 # Flatpak
 if command -v flatpak >/dev/null 2>&1; then
@@ -64,18 +68,32 @@ if command -v snap >/dev/null 2>&1; then
     snap list > "$OUT/snap-list.txt" 2>/dev/null || true
 fi
 
-# Node con nvm. nvm es función shell; cargarla explícitamente.
+# Node con nvm. nvm es una función de shell y no es compatible con `set -u`:
+# se carga con -u desactivado y cada llamada pasa por nvm_safe. Cargarlo aquí también
+# deja node/npm en PATH cuando corre desde systemd (sin shell de login).
+nvm_safe() {
+    set +u
+    nvm "$@"
+    local rc=$?
+    set -u
+    return "$rc"
+}
+
 if [[ -s "$HOME_DIR/.nvm/nvm.sh" ]]; then
     export NVM_DIR="$HOME_DIR/.nvm"
+    set +u
     # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh" 2>/dev/null || true
-    {
-        nvm list 2>/dev/null || true
-        nvm current 2>/dev/null || true
-        nvm alias 2>/dev/null || true
-        nvm ls-remote --no-colors 2>/dev/null | head -5 || true
-    } > "$OUT/nvm.txt" 2>/dev/null || true
-    nvm list --json > "$OUT/nvm.json" 2>/dev/null || true
+    . "$NVM_DIR/nvm.sh" >/dev/null 2>&1 || true
+    set -u
+    if type nvm >/dev/null 2>&1; then
+        # Sin `nvm ls-remote`: haría una petición de red en cada backup.
+        {
+            nvm_safe list --no-colors 2>/dev/null || true
+            nvm_safe current 2>/dev/null || true
+            nvm_safe alias --no-colors 2>/dev/null || true
+        } > "$OUT/nvm.txt" 2>/dev/null || true
+        nvm_safe use default --silent >/dev/null 2>&1 || true
+    fi
 fi
 
 if command -v node >/dev/null 2>&1; then
