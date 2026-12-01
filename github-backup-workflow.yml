@@ -1,0 +1,141 @@
+name: Restic backup to GitHub
+
+on:
+  schedule:
+    # GitHub Actions cron usa UTC. Ajusta si quieres 03:00 local.
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: restic-github-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # IMPORTANTE: backup de tu PC requiere self-hosted runner.
+    # `ubuntu-latest` no puede leer /home/santiago/Documentos, ~/.config, ~/docker, etc.
+    runs-on: [self-hosted, linux, x64]
+
+    env:
+      TZ: "America/Bogota"
+      BACKUP_ROOT: "/home/santiago/Documentos/Backups"
+      RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+      RETENTION_LAST: "1"
+      RETENTION_WEEKLY: "4"
+      RETENTION_MONTHLY: "16"
+
+    steps:
+      - name: Checkout backup repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install restic and rsync
+        run: |
+          set -euo pipefail
+          if ! command -v restic >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends restic
+          fi
+          if ! command -v rsync >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rsync
+          fi
+
+      - name: Build encrypted Restic repository
+        id: restic
+        run: |
+          set -euo pipefail
+
+          RESTIC_REPO="$RUNNER_TEMP/restic"
+          rm -rf "$RESTIC_REPO"
+          mkdir -p "$RESTIC_REPO"
+
+          # Repo local temporal para luego commitear a GitHub.
+          restic -r "$RESTIC_REPO" init
+          export RESTIC_REPOSITORY="$RESTIC_REPO"
+
+          SOURCES_FILE="$GITHUB_WORKSPACE/sources.txt"
+          EXCLUDES_FILE="$GITHUB_WORKSPACE/excludes.txt"
+
+          mapfile -t SOURCES < <(
+            grep -vE '^\s*(#|$)' "$SOURCES_FILE" \
+              | sed "s|\$HOME|$HOME|g; s|~|$HOME|g"
+          )
+
+          FILTERED=()
+          for p in "${SOURCES[@]}"; do
+            if [ -e "$p" ]; then
+              FILTERED+=("$p")
+            else
+              echo "omitido inexistente: $p"
+            fi
+          done
+
+          restic -r "$RESTIC_REPO" backup \
+            --exclude-file="$EXCLUDES_FILE" \
+            --tag santiago \
+            --tag github-actions \
+            --host "$(hostname)" \
+            -- "${FILTERED[@]}"
+
+          restic -r "$RESTIC_REPO" forget \
+            --keep-last "$RETENTION_LAST" \
+            --keep-weekly "$RETENTION_WEEKLY" \
+            --keep-monthly "$RETENTION_MONTHLY" \
+            --prune
+
+          restic -r "$RESTIC_REPO" check
+
+          echo "repo=$RESTIC_REPO" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare repository output
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$GITHUB_WORKSPACE/restic"
+          # Sincroniza repo Restic cifrado, sin borrar .git del repo GitHub.
+          rsync -a --delete --exclude='.git' "${{ steps.restic.outputs.repo }}/" "$GITHUB_WORKSPACE/restic/"
+
+          # No commitear secretos ni `rclone.conf`; este flujo no sube rclone.conf.
+          rm -f "$GITHUB_WORKSPACE/restic/restic-password" "$GITHUB_WORKSPACE/restic/rclone.conf" || true
+
+      - name: Commit and push backup
+        id: commit
+        run: |
+          set -euo pipefail
+
+          cd "$GITHUB_WORKSPACE"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global safe.directory "$GITHUB_WORKSPACE" || true
+
+          git add restic
+
+          if git diff --cached --quiet; then
+            echo "Sin cambios para commitear."
+            exit 0
+          fi
+
+          EXACT_DATE="$(date '+%d-%m-%Y %H:%M')"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            TRIGGER="automático"
+          else
+            TRIGGER="manual"
+          fi
+
+          MESSAGE="$EXACT_DATE, $TRIGGER"
+
+          # Fecha exacta en mensaje y timestamps de Git.
+          GIT_TIMESTAMP="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+          GIT_AUTHOR_DATE="$GIT_TIMESTAMP" \
+          GIT_COMMITTER_DATE="$GIT_TIMESTAMP" \
+          git commit -m "$MESSAGE"
+
+          git push origin HEAD
+
+          echo "message=$MESSAGE" >> "$GITHUB_OUTPUT"

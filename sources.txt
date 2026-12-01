@@ -1,0 +1,189 @@
+# Fuentes absolutas. `~` y `$HOME` se expanden por backup.sh.
+# Rutas inexistentes se omiten con aviso. Edita este archivo si cambias estructura.
+
+# =========================
+# Neovim
+# =========================
+~/.config/nvim
+~/.local/share/nvim
+~/.local/state/nvim
+# Si quieres offline total, deja ~/.local/share/nvim/lazy incluido.
+# Cache Neovim no es necesario; excluido en excludes.txt.
+
+# =========================
+# Shell, terminal y herramientas
+# =========================
+~/.bashrc
+~/.bash_profile
+~/.profile
+~/.bash_logout
+~/.bash_aliases
+~/.bash_history
+~/.inputrc
+~/.dircolors
+~/.lesshst
+~/.python_history
+~/.Rhistory
+~/.wget-hsts
+
+~/.tmux.conf
+~/.config/tmux
+~/.local/share/tmux
+~/.local/state/tmux
+
+~/.config/xfce4
+~/.config/gtk-3.0
+~/.config/gtk-4.0
+~/.gtkrc-2.0
+~/.gtkrc-xfce
+~/.config/dconf
+~/.local/share/dconf
+~/.config/mimeapps.list
+~/.config/autostart
+~/.local/share/applications
+~/.local/share/backgrounds
+~/.config/backgrounds
+
+~/.local/bin
+~/.opencode
+~/.opencode/bin
+~/.config/opencode
+~/.local/share/opencode
+
+# =========================
+# Fuentes, iconos, temas
+# =========================
+~/.local/share/fonts
+~/.fonts
+~/.icons
+~/.local/share/icons
+~/.themes
+~/.local/share/themes
+/etc/fonts
+/usr/share/fonts
+/usr/share/icons
+/usr/share/themes
+
+# =========================
+# Configuración XDG completa y datos por usuario
+# =========================
+~/.config
+~/.local/share
+~/.local/state
+
+# =========================
+# Secretos y credenciales (backup cifrado Restic)
+# No poner estos archivos en Git/GitHub sin cifrado adicional.
+# =========================
+~/.ssh
+~/.gnupg
+~/.local/share/keyrings
+~/.pki
+~/.local/share/pki
+~/.gitconfig
+~/.gitignore_global
+~/.git-credentials
+~/.netrc
+~/.npmrc
+~/.pypirc
+~/.cargo/credentials.toml
+~/.cargo/credentials
+~/.docker
+~/.kube
+~/.aws
+~/.azure
+~/.config/gcloud
+
+# =========================
+# Herramientas por usuario
+# =========================
+~/.cargo/config.toml
+~/.cargo/credentials.toml
+~/.cargo/bin
+~/.rustup/settings.toml
+~/.npm
+~/.config/pnpm
+~/.local/share/pnpm
+~/.local/share/pipx
+~/.m2
+~/.java
+~/.gradle
+
+# Toolchains completas NO por defecto.
+# Usar BACKUP_TOOLCHAINS=1 en backup.sh si se desea incluir:
+# ~/.cargo
+# ~/.rustup
+# ~/.nvm
+# ~/.local/share/pnpm
+# ~/.local/share/pipx
+
+# =========================
+# Docker
+# =========================
+~/docker
+~/.docker
+~/.local/share/docker
+# Rutas Docker root se respaldan con backup-system.sh como root, no como usuario.
+# /etc/docker
+# /etc/containerd
+# /var/lib/docker
+# /var/lib/containerd
+
+# Listas Docker/imágenes generadas por backup-docker.sh se añaden en backup.sh.
+
+# =========================
+# Flatpak
+# =========================
+# Por defecto se genera listado en programas.
+# Usar BACKUP_FLATPAK=1 para incluir apps/datos:
+# ~/.local/share/flatpak
+# ~/.var/app
+# /var/lib/flatpak
+
+~/.local/share/flatpak
+~/.var/app
+
+# =========================
+# Red e internet
+# Algunas rutas root requieren sudo/root backup; si no se pueden leer, Restic omite/errora.
+# =========================
+~/.config/NetworkManager
+~/.ssh/config
+~/.ssh/known_hosts
+/etc/hosts
+/etc/hostname
+/etc/resolv.conf
+# NetworkManager/netplan con secretos requieren root; ver backup-system.sh.
+# /etc/NetworkManager
+# /etc/netplan
+# /etc/network
+
+# =========================
+# Datos personales solicitados
+# =========================
+/home/santiago/Documentos
+~/Imágenes
+~/Imagenes
+~/Descargas
+~/Plantillas
+~/pt
+~/R
+~/Vídeos
+~/Videos
+~/docker
+
+# =========================
+# Scripts de backup solicitados
+# =========================
+/home/santiago/Documentos/Copias de seguridad/Scripts
+
+# =========================
+# Sistema (opcional BACKUP_SYSTEM_ROOT=1; mejor usar backup-system.sh como root)
+# =========================
+# /etc
+# /usr/local
+# /opt
+# /var/lib/dpkg
+# /var/lib/apt
+# /var/lib/flatpak
+# /root

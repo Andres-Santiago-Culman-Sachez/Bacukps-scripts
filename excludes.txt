@@ -1,0 +1,324 @@
+# Restic exclude file. Patrones relativos y absolutos.
+
+# Caches y temporales
+**/.cache
+**/.cache/**
+**/.cache/nvim
+**/.cache/nvim/**
+**/Cache
+**/Cache/**
+**/cache
+**/cache/**
+**/CachedData
+**/CachedData/**
+**/CachedExtensionVSIXs
+**/CachedExtensionVSIXs/**
+**/Code Cache
+**/Code Cache/**
+**/GPUCache
+**/GPUCache/**
+**/DawnGraphiteCache
+**/DawnGraphiteCache/**
+**/DawnWebGPUCache
+**/DawnWebGPUCache/**
+**/Crashpad
+**/Crashpad/**
+**/Service Worker/CacheStorage
+**/Service Worker/CacheStorage/**
+**/blob_storage
+**/blob_storage/**
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.swp
+**/*.swo
+**/*~
+**/.Trash-*
+**/.Trash-*/**
+**/Trash
+**/Trash/**
+/home/santiago/.cache
+/home/santiago/.local/share/Trash
+/home/santiago/.local/share/Trash/**
+# Destino local dentro de ~/Documentos. NO respaldar recursivamente.
+/home/santiago/Documentos/Backups
+/home/santiago/Documentos/Backups/**
+# Compatibilidad si se usa /mnt/backup manualmente:
+/mnt/backup/restic
+/mnt/backup/restic/**
+/mnt/backup/restic-system
+/mnt/backup/restic-system/**
+/mnt/backup/restore-tests
+/mnt/backup/restore-tests/**
+# Staging generado en /tmp no se excluye; es fuente añadida explícitamente.
+**/restore-tests
+**/restore-tests/**
+
+# NPM / Rust / pnpm caches
+**/.npm/_cacache
+**/.npm/_cacache/**
+**/.cargo/registry
+**/.cargo/registry/**
+**/.cargo/git
+**/.cargo/git/**
+**/.rustup/downloads
+**/.rustup/downloads/**
+**/.nvm/.cache
+**/.nvm/.cache/**
+**/.local/share/pnpm/store
+**/.local/share/pnpm/store/**
+# Proyectos de programación: dependencias regenerables (Node, Java, Python, Rust, Go, PHP, etc.)
+# No se excluyen archivos fuente ni configuración: package.json, package-lock.json, pnpm-lock.yaml,
+# yarn.lock, pom.xml, build.gradle, gradle-wrapper.properties, settings.gradle, .mvn/, .gradle/*.properties,
+# .idea/, .vscode/, Cargo.toml, Cargo.lock, requirements.txt, pyproject.toml, composer.json, go.mod, etc.
+
+# Node.js / npm / pnpm / yarn / Bun
+**/node_modules
+**/node_modules/**
+**/node_modules/**/*
+**/bower_components
+**/bower_components/**
+**/.pnpm-store
+**/.pnpm-store/**
+**/.pnpm
+**/.pnpm/**
+**/.npm/_cacache
+**/.npm/_cacache/**
+**/.npm/_logs
+**/.npm/_logs/**
+**/.yarn/cache
+**/.yarn/cache/**
+**/.yarn/unplugged
+**/.yarn/unplugged/**
+**/.yarn/install-state.gz
+**/.yarn/build-state.yml
+**/.yarn/PnP.cjs
+**/.yarn/__virtual__
+**/.yarn/__virtual__/**
+**/.pnp.cjs
+**/.pnp.js
+**/.pnp.loader.mjs
+# Lockfiles NO se excluyen: package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, yarn.lock.
+# `.npmrc` NO se excluye; si contiene token, queda dentro del repositorio Restic cifrado.
+**/dist
+**/dist/**
+**/build
+**/build/**
+**/coverage
+**/coverage/**
+**/htmlcov
+**/htmlcov/**
+**/.next
+**/.next/**
+**/.nuxt
+**/.nuxt/**
+**/.turbo
+**/.turbo/**
+**/.parcel-cache
+**/.parcel-cache/**
+**/.eslintcache
+**/.stylelintcache
+**/.vite
+**/.vite/**
+**/.angular/cache
+**/.angular/cache/**
+**/.nx
+**/.nx/**
+**/.serverless
+**/.serverless/**
+**/.vercel/output
+**/.vercel/output/**
+**/.netlify
+**/.netlify/**
+
+# Java / Maven / Gradle / Kotlin
+**/target
+**/target/**
+**/target/classes
+**/target/test-classes
+**/target/generated-sources
+**/target/generated-test-sources
+**/target/surefire-reports
+**/target/failsafe-reports
+**/build
+**/build/**
+**/build/classes
+**/build/libs
+**/build/resources
+**/build/test-results
+**/build/reports
+**/build/generated
+**/build/tmp
+**/out
+**/out/**
+**/.gradle/caches
+**/.gradle/caches/**
+**/.gradle/daemon
+**/.gradle/daemon/**
+**/.gradle/wrapper/dists
+**/.gradle/wrapper/dists/**
+**/.gradle/build-cache-*
+**/.gradle/build-cache-*/**
+**/.gradle/.tmp
+**/.gradle/.tmp/**
+**/.gradle/native
+**/.gradle/native/**
+**/.gradle/kotlin-profile
+**/.gradle/kotlin-profile/**
+**/.gradle/notifications
+**/.gradle/notifications/**
+**/.gradle/local-state
+**/.gradle/local-state/**
+**/.gradle-cache
+**/.gradle-cache/**
+**/.m2/repository
+**/.m2/repository/**
+**/.m2/wrapper
+**/.m2/wrapper/**
+**/.mvn/wrapper/maven-wrapper.jar
+**/.kotlin
+**/.kotlin/**
+**/.kotlintest
+**/.kotlintest/**
+**/.kotest
+**/.kotest/**
+# Gradle user home caches; no excluir ~/.gradle/gradle.properties ni ~/.gradle/init.d
+/home/santiago/.gradle/caches
+/home/santiago/.gradle/caches/**
+/home/santiago/.gradle/daemon
+/home/santiago/.gradle/daemon/**
+/home/santiago/.gradle/wrapper/dists
+/home/santiago/.gradle/wrapper/dists/**
+/home/santiago/.gradle/build-cache-*
+/home/santiago/.gradle/build-cache-*/**
+# Maven local repository; no excluir ~/.m2/settings.xml ni ~/.m2/toolchains.xml
+/home/santiago/.m2/repository
+/home/santiago/.m2/repository/**
+# Eclipse/IDE generated
+**/.metadata
+**/.metadata/**
+**/.recommenders
+**/.recommenders/**
+**/.org.eclipse.*
+**/.org.eclipse.*/**
+**/org.eclipse.*
+**/org.eclipse.*/**
+# No excluir .idea, .vscode, .classpath, .project, .settings, .mvn, pom.xml, build.gradle, gradle-wrapper.properties
+
+# Python
+**/__pycache__
+**/__pycache__/**
+**/*.pyc
+**/*.pyo
+**/.venv
+**/.venv/**
+**/venv
+**/venv/**
+**/.tox
+**/.tox/**
+**/.nox
+**/.nox/**
+**/.pytest_cache
+**/.pytest_cache/**
+**/.mypy_cache
+**/.mypy_cache/**
+**/.ruff_cache
+**/.ruff_cache/**
+**/.pyre
+**/.pyre/**
+**/.pytype
+**/.pytype/**
+**/.hypothesis
+**/.hypothesis/**
+**/*.egg-info
+**/*.egg-info/**
+**/.eggs
+**/.eggs/**
+**/pip-wheel-metadata
+**/pip-wheel-metadata/**
+
+# Rust
+**/target
+**/target/**
+**/.cargo/registry
+**/.cargo/registry/**
+**/.cargo/git
+**/.cargo/git/**
+
+# Go
+**/pkg/mod
+**/pkg/mod/**
+**/go/pkg/mod
+**/go/pkg/mod/**
+**/go-build
+**/go-build/**
+# No excluir `vendor/` si lo versionas; activa aparte si quieres excluir dependencias vendored.
+
+# PHP
+**/vendor
+**/vendor/**
+**/vendor/composer
+**/vendor/composer/**
+
+# .NET
+**/obj
+**/obj/**
+**/bin/Debug
+**/bin/Debug/**
+**/bin/Release
+**/bin/Release/**
+**/bin/net*
+**/bin/net*/**
+**/packages
+**/packages/**
+**/.nuget/packages
+**/.nuget/packages/**
+**/project.lock.json
+
+# Otros entornos de proyectos
+**/_build
+**/_build/**
+**/.dart_tool
+**/.dart_tool/**
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.build
+**/.build/**
+**/.swiftpm
+**/.swiftpm/**
+**/DerivedData
+**/DerivedData/**
+**/.terraform
+**/.terraform/**
+**/.terragrunt-cache
+**/.terragrunt-cache/**
+**/log
+**/log/**
+
+# Neovim plugin caches internos. lazy-lock.json es la fuente versionada.
+**/.local/share/nvim/lazy/*/.git
+**/.local/share/nvim/lazy/*/.git/**
+**/.local/share/nvim/lazy/*/.github
+**/.local/share/nvim/lazy/*/.github/**
+**/.local/share/nvim/luac
+**/.local/share/nvim/luac/**
+**/.local/state/nvim/swap
+**/.local/state/nvim/swap/**
+**/.local/state/nvim/*.log
+/home/santiago/.local/state/nvim/swap
+/home/santiago/.local/state/nvim/swap/**
+/home/santiago/.local/state/nvim/*.log
+
+# Docker efímero
+**/*.sock
+**/*.socket
+**/mysql.sock
+**/S.gpg-agent*
+**/S.gpg-agent*/**
+**/.docker_temp_*
+
+# No respaldar backup previo gigante dentro de Documentos.
+# Si quieres incluirlo, quita esta línea.
+/home/santiago/Documentos/Copias de seguridad/2026-10-02-backup.tar
+
+# Evitar snapshots de restic dentro de fuentes; el staging va en /tmp y se añade explícitamente.
